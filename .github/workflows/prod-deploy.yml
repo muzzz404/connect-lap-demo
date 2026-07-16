@@ -1,0 +1,40 @@
+name: prod-deploy
+# Merges to main deploy PRODUCTION. The Release Captain merges dev -> main.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+jobs:
+  deploy-production:
+    if: ${{ vars.DEPLOY_FREEZE != 'true' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://muzzz404.github.io/connect-lap-demo/production/
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render the production page
+        run: python3 render_site.py PRODUCTION "$GITHUB_SHA" /tmp/index.html
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - name: Publish to the production URL
+        run: |
+          mkdir -p site/production
+          cp /tmp/index.html site/production/index.html
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "production deploy ${GITHUB_SHA::7}" || echo "no changes"
+          git push
+      - name: Summary
+        run: |
+          echo "### Deployed to PRODUCTION 🟢" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA \`${GITHUB_SHA::7}\` → https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/production/" >> "$GITHUB_STEP_SUMMARY"

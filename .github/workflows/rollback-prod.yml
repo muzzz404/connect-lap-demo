@@ -1,0 +1,39 @@
+name: rollback-prod
+# Emergency rollback drill: re-deploys the production page from an older SHA.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full SHA to roll production back to"
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://muzzz404.github.io/connect-lap-demo/production/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+      - name: Render the rolled-back page
+        run: python3 render_site.py PRODUCTION "${{ inputs.sha }}" /tmp/index.html "ROLLED BACK"
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - name: Publish
+        run: |
+          mkdir -p site/production
+          cp /tmp/index.html site/production/index.html
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "ROLLBACK production to ${{ inputs.sha }}"
+          git push

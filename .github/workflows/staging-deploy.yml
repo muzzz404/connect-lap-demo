@@ -1,0 +1,37 @@
+name: staging-deploy
+# Merges to dev deploy STAGING automatically — unless DEPLOY_FREEZE=true.
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+jobs:
+  deploy-staging:
+    if: ${{ vars.DEPLOY_FREEZE != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render the staging page
+        run: python3 render_site.py STAGING "$GITHUB_SHA" /tmp/index.html
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - name: Publish to the staging URL
+        run: |
+          mkdir -p site/staging
+          cp /tmp/index.html site/staging/index.html
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "staging deploy ${GITHUB_SHA::7}" || echo "no changes"
+          git push
+      - name: Summary
+        run: |
+          echo "### Deployed to STAGING 🟡" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA \`${GITHUB_SHA::7}\` → https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/staging/" >> "$GITHUB_STEP_SUMMARY"
